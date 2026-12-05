@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "bands10Hz": [31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0],
+  "bands5Hz": [60.0, 230.0, 910.0, 3600.0, 14000.0],
+  "presets": [
+    {
+      "id": "normal",
+      "name": "Normal",
+      "category": "classic",
+      "gains10Db": [3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0],
+      "gains5Db": [3.0, 0.0, 0.0, 0.0, 3.0]
+    },
+    {
+      "id": "classical",
+      "name": "Classical",
+      "category": "classic",
+      "gains10Db": [5.0, 4.0, 3.0, 1.0, -2.0, 1.0, 3.0, 4.0, 4.0, 5.0],
+      "gains5Db": [5.0, 3.0, -2.0, 4.0, 4.0]
+    },
+    {
+      "id": "dance",
+      "name": "Dance",
+      "category": "classic",
+      "gains10Db": [6.0, 5.0, 3.0, 1.0, 0.0, 2.0, 3.0, 4.0, 2.0, 1.0],
+      "gains5Db": [6.0, 0.0, 2.0, 4.0, 1.0]
+    },
+    {
+      "id": "flat",
+      "name": "Flat",
+      "category": "classic",
+      "gains10Db": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+      "gains5Db": [0.0, 0.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "id": "folk",
+      "name": "Folk",
+      "category": "classic",
+      "gains10Db": [3.0, 2.0, 1.0, 0.5, 0.0, 0.0, 2.0, 2.0, 0.0, -1.0],
+      "gains5Db": [3.0, 0.0, 0.0, 2.0, -1.0]
+    },
+    {
+      "id": "heavy_metal",
+      "name": "Heavy Metal",
+      "category": "classic",
+      "gains10Db": [4.0, 3.0, 2.0, 1.0, 5.0, 9.0, 8.0, 5.0, 3.0, 0.0],
+      "gains5Db": [4.0, 1.0, 9.0, 3.0, 0.0]
+    },
+    {
+      "id": "hip_hop",
+      "name": "Hip Hop",
+      "category": "classic",
+      "gains10Db": [5.0, 4.0, 3.6, 3.2, 3.0, 0.0, 0.5, 1.0, 2.0, 3.0],
+      "gains5Db": [5.0, 3.0, 0.0, 1.0, 3.0]
+    },
+    {
+      "id": "jazz",
+      "name": "Jazz",
+      "category": "classic",
+      "gains10Db": [4.0, 3.0, 2.0, 1.0, 0.0, -2.0, 0.0, 2.0, 4.0, 5.0],
+      "gains5Db": [4.0, 2.0, -2.0, 2.0, 5.0]
+    },
+    {
+      "id": "pop",
+      "name": "Pop",
+      "category": "classic",
+      "gains10Db": [-1.0, 0.0, 2.0, 3.0, 4.0, 5.0, 3.0, 1.0, 0.0, -2.0],
+      "gains5Db": [-1.0, 2.0, 5.0, 1.0, -2.0]
+    },
+    {
+      "id": "rock",
+      "name": "Rock",
+      "category": "classic",
+      "gains10Db": [5.0, 4.5, 4.0, 3.0, 1.0, -1.0, 1.0, 3.0, 4.0, 5.0],
+      "gains5Db": [5.0, 3.0, -1.0, 3.0, 5.0]
+    },
+    {
+      "id": "acoustic",
+      "name": "Acoustic",
+      "category": "classic",
+      "gains10Db": [7.0, 6.0, 5.0, 3.0, 1.0, 0.0, 2.0, 4.0, 4.0, 4.0],
+      "gains5Db": [7.0, 3.0, 0.0, 4.0, 4.0]
+    },
+    {
+      "id": "vocal_boost",
+      "name": "Vocal Boost",
+      "category": "classic",
+      "gains10Db": [-3.0, -2.0, -1.5, -1.0, 1.0, 4.0, 3.5, 3.0, 2.5, 2.0],
+      "gains5Db": [-3.0, -1.0, 4.0, 3.0, 2.0]
+    },
+    {
+      "id": "bass_boost",
+      "name": "Bass Boost",
+      "category": "classic",
+      "gains10Db": [10.0, 7.0, 4.0, 3.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+      "gains5Db": [10.0, 3.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "id": "treble_boost",
+      "name": "Treble Boost",
+      "category": "classic",
+      "gains10Db": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 5.0, 6.0],
+      "gains5Db": [0.0, 0.0, 1.0, 3.0, 6.0]
+    },
+    {
+      "id": "deep_house",
+      "name": "Deep House",
+      "category": "classic",
+      "gains10Db": [6.0, 6.0, 5.0, 4.0, 0.0, -1.0, 1.0, 4.0, 2.0, -1.0],
+      "gains5Db": [6.0, 6.0, -1.0, 4.0, -1.0]
+    },
+    {
+      "id": "edm",
+      "name": "EDM",
+      "category": "classic",
+      "gains10Db": [6.0, 4.0, 2.0, 0.0, 1.0, 3.0, 1.0, 0.0, -0.5, -1.0],
+      "gains5Db": [6.0, 0.0, 3.0, 0.0, -1.0]
+    },
+    {
+      "id": "rnb",
+      "name": "R&B",
+      "category": "classic",
+      "gains10Db": [4.0, 3.0, 2.0, 1.0, 1.0, 1.0, 3.0, 5.0, 5.0, 5.0],
+      "gains5Db": [4.0, 1.0, 1.0, 5.0, 5.0]
+    },
+    {
+      "id": "dream",
+      "name": "Dream",
+      "category": "classic",
+      "gains10Db": [8.0, 7.0, 6.0, 1.0, 0.0, -4.0, -4.5, -5.0, -5.5, -6.0],
+      "gains5Db": [8.0, 6.0, -4.0, -5.0, -6.0]
+    },
+    {
+      "id": "custom",
+      "name": "Custom",
+      "category": "classic",
+      "gains10Db": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+      "gains5Db": [0.0, 0.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "id": "harman_target",
+      "name": "Harman Target",
+      "category": "pro",
+      "gains10Db": [3.5, 4.0, 2.0, 0.0, -0.5, 0.0, 1.5, 3.0, 2.0, 0.5],
+      "gains5Db": [3.8, 1.0, -0.3, 2.3, 1.3]
+    },
+    {
+      "id": "fps_footsteps",
+      "name": "FPS Footsteps",
+      "category": "pro",
+      "gains10Db": [-4.0, -3.0, -2.0, -1.0, 0.5, 2.0, 5.5, 6.5, 5.0, 1.0],
+      "gains5Db": [-3.5, -1.5, 1.3, 6.0, 3.0]
+    },
+    {
+      "id": "deep_sub_bass",
+      "name": "Deep Sub-Bass",
+      "category": "pro",
+      "gains10Db": [9.5, 8.0, 4.5, 1.0, -0.5, 0.0, 0.5, 1.5, 2.0, 1.5],
+      "gains5Db": [8.8, 2.8, -0.3, 1.0, 1.8]
+    },
+    {
+      "id": "studio_vocal",
+      "name": "Studio Vocal",
+      "category": "pro",
+      "gains10Db": [-2.5, -1.5, -0.5, 0.5, 2.0, 4.5, 5.0, 3.5, 2.0, 1.5],
+      "gains5Db": [-2.0, 0.0, 3.3, 4.3, 1.8]
+    },
+    {
+      "id": "late_night",
+      "name": "Late Night",
+      "category": "pro",
+      "gains10Db": [4.0, 3.0, 1.5, 0.5, 0.0, 1.0, 1.5, -1.0, -2.0, -3.0],
+      "gains5Db": [3.5, 1.0, 0.5, 0.3, -2.5]
+    }
+  ]
+}

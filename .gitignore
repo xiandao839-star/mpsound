@@ -1,0 +1,38 @@
+# Analysis & temporary artifacts
+analysis_out/
+*.apk
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/.idea/
+*.iml
+*.keystore
+*.jks
+.cxx/
+
+# Rust / Cargo / Tauri
+windows/target/
+windows/src-tauri/target/
+windows/src-tauri/gen/
+windows/crates/**/target/
+**/*.rs.bk
+
+# Node / Vite / Frontend
+windows/ui/node_modules/
+windows/ui/dist/
+windows/ui/.vite/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

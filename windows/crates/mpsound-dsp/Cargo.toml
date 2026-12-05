@@ -1,0 +1,9 @@
+[package]
+name = "mpsound-dsp"
+version = "1.0.0"
+edition = "2021"
+description = "OS-independent, real-time lock-free audio DSP engine for MPSound Pro"
+
+[dependencies]
+rustfft = "6.2"
+serde = { version = "1.0", features = ["derive"] }
