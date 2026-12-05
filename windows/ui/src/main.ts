@@ -17,6 +17,7 @@ import {
   updateDspParams,
 } from "./api";
 import { drawEqResponseCurve } from "./eqCurve";
+import { loadSavedLang, saveLang, TRANSLATIONS, type Dict, type Lang } from "./i18n";
 import {
   defaultDspParams,
   ISO_BAND_LABELS,
@@ -29,6 +30,7 @@ import {
 } from "./types";
 import { StudioVisualizer3D } from "./visualizer3d";
 
+let currentLang: Lang = loadSavedLang();
 let params: DspParams = defaultDspParams();
 let presets: DesktopPreset[] = [];
 let activePresetId = "flat";
@@ -59,6 +61,10 @@ let ecoMode = false;
 let visualizer: StudioVisualizer3D | null = null;
 let isSeeking = false;
 
+function t(): Dict {
+  return TRANSLATIONS[currentLang];
+}
+
 function formatTime(secs: number): string {
   const s = Math.max(0, Math.floor(secs));
   const m = Math.floor(s / 60);
@@ -73,6 +79,82 @@ function setToast(msg: string, isError = false): void {
   el.style.color = isError ? "#FB7185" : "#22D3EE";
 }
 
+function isFeedbackLoopDevicePair(inputName: string, outputName: string): boolean {
+  const a = inputName.trim().toLowerCase();
+  const b = outputName.trim().toLowerCase();
+  if (!a || !b) return false;
+  if (a === b) return true;
+
+  const isVirtualCable =
+    (a.includes("cable") || a.includes("vb-audio") || a.includes("voicemeeter")) &&
+    (b.includes("cable") || b.includes("vb-audio") || b.includes("voicemeeter"));
+  if (isVirtualCable) {
+    const strip = (s: string) =>
+      s.replace(/output/g, "").replace(/input/g, "").replace(/\s+/g, " ").trim();
+    if (strip(a) === strip(b)) return true;
+  }
+  return false;
+}
+
+function isMicrophoneDeviceName(inputName: string): boolean {
+  const s = inputName.trim().toLowerCase();
+  if (!s) return false;
+  // Virtual audio cables are specifically recommended for echo-free loopback
+  if (
+    s.includes("cable") ||
+    s.includes("vb-audio") ||
+    s.includes("voicemeeter") ||
+    s.includes("virtual") ||
+    s.includes("loopback")
+  ) {
+    return false;
+  }
+  return (
+    s.includes("mic") ||
+    s.includes("microphone") ||
+    s.includes("array") ||
+    s.includes("headset") ||
+    s.includes("hands-free") ||
+    s.includes("webcam") ||
+    s.includes("capture")
+  );
+}
+
+function resolveSelectedLiveDevices(): { inputName: string; outputName: string } {
+  const inSel = document.getElementById("sel-live-input") as HTMLSelectElement | null;
+  const outSel = document.getElementById("sel-live-output") as HTMLSelectElement | null;
+  const inputName = inSel?.value || devices.defaultInput || "";
+  const outputName = outSel?.value || devices.defaultOutput || "";
+  return { inputName, outputName };
+}
+
+function updateLiveSafetyWarnings(): void {
+  const alertEl = document.getElementById("live-safety-alert");
+  const startBtn = document.getElementById("btn-start-live") as HTMLButtonElement | null;
+  if (!alertEl) return;
+
+  const { inputName, outputName } = resolveSelectedLiveDevices();
+  const dict = t();
+
+  if (isFeedbackLoopDevicePair(inputName, outputName)) {
+    alertEl.className = "live-alert live-alert-danger visible";
+    alertEl.innerHTML = `<strong>⚠ ${dict.warnLoopTitle}</strong><span>${dict.warnLoopDesc}</span>`;
+    if (startBtn) startBtn.disabled = true;
+    return;
+  }
+
+  if (startBtn) startBtn.disabled = false;
+
+  if (isMicrophoneDeviceName(inputName)) {
+    alertEl.className = "live-alert live-alert-warn visible";
+    alertEl.innerHTML = `<strong>⚠ ${dict.warnMicTitle}</strong><span>${dict.warnMicDesc}</span>`;
+    return;
+  }
+
+  alertEl.className = "live-alert";
+  alertEl.innerHTML = "";
+}
+
 function renderShell(): void {
   const root = document.getElementById("app");
   if (!root) return;
@@ -84,7 +166,7 @@ function renderShell(): void {
           <div class="brand-mark"><span></span><span></span><span></span><span></span></div>
           <div>
             <h1>MPSound Pro</h1>
-            <div class="brand-sub">Real-Time Rust DSP Studio • RBJ Biquad + True-Peak Limiter</div>
+            <div id="lbl-app-subtitle" class="brand-sub"></div>
           </div>
         </div>
 
@@ -94,32 +176,36 @@ function renderShell(): void {
               <div class="meter-track"><div id="meter-l" class="meter-fill"></div></div>
               <div class="meter-track"><div id="meter-r" class="meter-fill"></div></div>
             </div>
-            <span class="meter-stat">GR <strong id="meter-gr">0.0 dB</strong></span>
-            <span class="meter-stat">Auto <strong id="meter-auto">0.0 dB</strong></span>
+            <span class="meter-stat"><span id="lbl-meter-gr">GR</span> <strong id="meter-gr">0.0 dB</strong></span>
+            <span class="meter-stat"><span id="lbl-meter-auto">Auto</span> <strong id="meter-auto">0.0 dB</strong></span>
           </div>
-          <button id="btn-bypass" class="btn">Bypass: OFF</button>
-          <button id="btn-eco" class="btn">Eco Mode: OFF</button>
-          <button id="btn-export-apo" class="btn btn-primary">Export APO config.txt</button>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="btn-lang-vi" class="lang-btn" type="button">VI</button>
+            <button id="btn-lang-en" class="lang-btn" type="button">EN</button>
+          </div>
+          <button id="btn-bypass" class="btn" type="button"></button>
+          <button id="btn-eco" class="btn" type="button"></button>
+          <button id="btn-export-apo" class="btn btn-primary" type="button"></button>
         </div>
       </header>
 
       <section class="visual-grid">
         <div class="glass-panel visual-card">
           <div class="visual-card-header">
-            <span class="card-title">3D FFT Spectrum (Live 64-Bin)</span>
-            <span id="viz-status" class="brand-sub tabular">60 FPS WebGL</span>
+            <span id="lbl-spectrum-title" class="card-title"></span>
+            <span id="viz-status" class="brand-sub tabular"></span>
           </div>
           <div id="visualizer-stage" class="visualizer-stage">
             <div id="eco-placeholder" class="eco-placeholder">
-              <strong>Eco Mode Active — WebGL GPU Suspended</strong>
-              <span>Audio DSP continues running at full precision with near-zero GPU usage.</span>
+              <strong id="lbl-eco-title"></strong>
+              <span id="lbl-eco-desc"></span>
             </div>
           </div>
         </div>
 
         <div class="glass-panel visual-card">
           <div class="visual-card-header">
-            <span class="card-title">EQ Frequency Response Curve</span>
+            <span id="lbl-eq-curve-title" class="card-title"></span>
             <span class="brand-sub tabular">20 Hz – 20 kHz • ±18 dB</span>
           </div>
           <canvas id="eq-curve-canvas" class="eq-curve-canvas"></canvas>
@@ -128,11 +214,11 @@ function renderShell(): void {
 
       <section class="glass-panel presets-bar">
         <div class="presets-top">
-          <span class="card-title" id="presets-count-title">Presets</span>
+          <span class="card-title" id="presets-count-title"></span>
           <div class="header-controls">
-            <input id="input-preset-name" class="studio-input" placeholder="Custom preset name..." />
-            <button id="btn-save-preset" class="btn btn-primary">Save Preset</button>
-            <button id="btn-reset-flat" class="btn">Reset Flat</button>
+            <input id="input-preset-name" class="studio-input" />
+            <button id="btn-save-preset" class="btn btn-primary" type="button"></button>
+            <button id="btn-reset-flat" class="btn" type="button"></button>
           </div>
         </div>
         <div id="preset-strip" class="preset-strip"></div>
@@ -140,10 +226,10 @@ function renderShell(): void {
 
       <section class="glass-panel">
         <div class="eq-deck-header">
-          <span class="card-title">10-Band Parametric / Graphic Equalizer (Gain ±15 dB &amp; Q-Factor)</span>
+          <span id="lbl-eq-deck-title" class="card-title"></span>
           <label class="toggle-label">
             <input id="chk-eq-enabled" type="checkbox" checked />
-            <span>EQ Active</span>
+            <span id="lbl-eq-active"></span>
           </label>
         </div>
         <div id="eq-bands-grid" class="eq-bands-grid"></div>
@@ -152,22 +238,22 @@ function renderShell(): void {
       <section class="fx-grid">
         <div class="glass-panel fx-card">
           <div class="fx-row">
-            <span class="card-title">Pre-EQ Bass Boost</span>
+            <span id="lbl-bass-title" class="card-title"></span>
             <label class="toggle-label">
               <input id="chk-bass" type="checkbox" />
-              <span>Enable</span>
+              <span id="lbl-bass-enable"></span>
             </label>
           </div>
           <div class="slider-field">
             <div class="slider-field-head">
-              <span>Low-Shelf Gain</span>
+              <span id="lbl-bass-gain"></span>
               <strong id="val-bass-gain" class="tabular">+4.0 dB</strong>
             </div>
             <input id="rng-bass-gain" class="studio-slider" type="range" min="0" max="15" step="0.5" value="4" />
           </div>
           <div class="slider-field">
             <div class="slider-field-head">
-              <span>Cutoff Frequency</span>
+              <span id="lbl-bass-freq"></span>
               <strong id="val-bass-freq" class="tabular">80 Hz</strong>
             </div>
             <input id="rng-bass-freq" class="studio-slider" type="range" min="10" max="150" step="5" value="80" />
@@ -176,17 +262,17 @@ function renderShell(): void {
 
         <div class="glass-panel fx-card">
           <div class="fx-row">
-            <span class="card-title">Loudness &amp; True-Peak Limiter</span>
+            <span id="lbl-loudness-card" class="card-title"></span>
             <label class="toggle-label">
               <input id="chk-autogain" type="checkbox" checked />
-              <span>Auto-Gain</span>
+              <span id="lbl-autogain"></span>
             </label>
           </div>
           <div class="slider-field">
             <div class="slider-field-head">
               <label class="toggle-label">
                 <input id="chk-loudness" type="checkbox" />
-                <span>Loudness Boost</span>
+                <span id="lbl-loudness-boost"></span>
               </label>
               <strong id="val-loudness" class="tabular">+0.0 dB</strong>
             </div>
@@ -196,7 +282,7 @@ function renderShell(): void {
             <div class="slider-field-head">
               <label class="toggle-label">
                 <input id="chk-limiter" type="checkbox" checked />
-                <span>Limiter Ceiling</span>
+                <span id="lbl-limiter-ceiling"></span>
               </label>
               <strong id="val-ceiling" class="tabular">-0.3 dBFS</strong>
             </div>
@@ -206,25 +292,25 @@ function renderShell(): void {
 
         <div class="glass-panel fx-card">
           <div class="fx-row">
-            <span class="card-title">Stereo Stage &amp; Balance</span>
+            <span id="lbl-stereo-card" class="card-title"></span>
             <label class="toggle-label">
               <input id="chk-crossfeed" type="checkbox" />
-              <span>Crossfeed</span>
+              <span id="lbl-crossfeed"></span>
             </label>
           </div>
           <div class="slider-field">
             <div class="slider-field-head">
-              <span>Stereo Width (M/S)</span>
+              <span id="lbl-stereo-width"></span>
               <strong id="val-width" class="tabular">100%</strong>
             </div>
             <input id="rng-width" class="studio-slider" type="range" min="0" max="2" step="0.05" value="1" />
           </div>
           <div class="slider-field">
             <div class="slider-field-head">
-              <span>Channel Balance (L / R)</span>
+              <span id="lbl-channel-balance"></span>
               <div>
-                <strong id="val-balance" class="tabular">Center</strong>
-                <button id="btn-center-bal" class="btn" style="padding: 1px 6px; margin-left: 4px; font-size: 10px;">0</button>
+                <strong id="val-balance" class="tabular"></strong>
+                <button id="btn-center-bal" class="btn" type="button" style="padding: 1px 6px; margin-left: 4px; font-size: 10px;">0</button>
               </div>
             </div>
             <input id="rng-balance" class="studio-slider" type="range" min="-1" max="1" step="0.05" value="0" />
@@ -235,19 +321,19 @@ function renderShell(): void {
       <section class="glass-panel">
         <div class="source-header">
           <div class="mode-tabs">
-            <button id="tab-player" class="mode-tab active">Music Player (FLAC / MP3 / WAV / OGG)</button>
-            <button id="tab-live" class="mode-tab">Live WASAPI Pass-Through (VB-Cable / Mic)</button>
+            <button id="tab-player" class="mode-tab active" type="button"></button>
+            <button id="tab-live" class="mode-tab" type="button"></button>
           </div>
-          <div id="audio-status-pill" class="brand-sub tabular">Idle</div>
+          <div id="audio-status-pill" class="brand-sub tabular"></div>
         </div>
 
         <div id="panel-player" class="source-panel active">
           <div class="player-transport">
-            <button id="btn-add-tracks" class="btn btn-primary">+ Open Audio Files</button>
-            <button id="btn-prev" class="btn">Prev</button>
-            <button id="btn-play-pause" class="btn btn-primary">Play / Pause</button>
-            <button id="btn-next" class="btn">Next</button>
-            <button id="btn-stop-player" class="btn">Stop</button>
+            <button id="btn-add-tracks" class="btn btn-primary" type="button"></button>
+            <button id="btn-prev" class="btn" type="button"></button>
+            <button id="btn-play-pause" class="btn btn-primary" type="button"></button>
+            <button id="btn-next" class="btn" type="button"></button>
+            <button id="btn-stop-player" class="btn" type="button"></button>
             <select id="sel-player-output" class="studio-select" style="margin-left: auto; min-width: 220px;"></select>
           </div>
           <div class="seek-row tabular">
@@ -255,25 +341,24 @@ function renderShell(): void {
             <input id="rng-seek" class="studio-slider" type="range" min="0" max="100" step="0.2" value="0" />
             <span id="time-dur">00:00</span>
           </div>
-          <div id="playlist-box" class="playlist-box">
-            <div class="brand-sub" style="padding: 6px;">No tracks loaded. Click "+ Open Audio Files" to add MP3, WAV, FLAC, or OGG files.</div>
-          </div>
+          <div id="playlist-box" class="playlist-box"></div>
         </div>
 
         <div id="panel-live" class="source-panel">
+          <div id="live-safety-alert" class="live-alert"></div>
           <div class="device-grid">
             <label class="select-field">
-              <span>Input Device (e.g. CABLE Output / Virtual Mic)</span>
+              <span id="lbl-live-input"></span>
               <select id="sel-live-input" class="studio-select"></select>
             </label>
             <label class="select-field">
-              <span>Output Device (Headphones / DAC / Speakers)</span>
+              <span id="lbl-live-output"></span>
               <select id="sel-live-output" class="studio-select"></select>
             </label>
             <div class="header-controls">
-              <button id="btn-refresh-dev" class="btn">Refresh</button>
-              <button id="btn-start-live" class="btn btn-primary">Start Live DSP</button>
-              <button id="btn-stop-live" class="btn">Stop</button>
+              <button id="btn-refresh-dev" class="btn" type="button"></button>
+              <button id="btn-start-live" class="btn btn-primary" type="button"></button>
+              <button id="btn-stop-live" class="btn" type="button"></button>
             </div>
           </div>
         </div>
@@ -282,6 +367,81 @@ function renderShell(): void {
       </section>
     </div>
   `;
+}
+
+function applyTranslations(): void {
+  const dict = t();
+  const setText = (id: string, text: string) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+
+  document.documentElement.lang = currentLang;
+  document.getElementById("btn-lang-vi")?.classList.toggle("active", currentLang === "vi");
+  document.getElementById("btn-lang-en")?.classList.toggle("active", currentLang === "en");
+
+  setText("lbl-app-subtitle", dict.appSubtitle);
+  setText("lbl-meter-gr", dict.meterGr);
+  setText("lbl-meter-auto", dict.meterAuto);
+  setText("btn-export-apo", dict.exportApo);
+  setText("lbl-spectrum-title", dict.spectrumTitle);
+  setText("viz-status", ecoMode ? dict.vizSuspended : dict.vizWebgl);
+  setText("lbl-eco-title", dict.ecoBannerTitle);
+  setText("lbl-eco-desc", dict.ecoBannerDesc);
+  setText("lbl-eq-curve-title", dict.eqCurveTitle);
+  setText("btn-save-preset", dict.savePreset);
+  setText("btn-reset-flat", dict.resetFlat);
+
+  const presetInput = document.getElementById("input-preset-name") as HTMLInputElement | null;
+  if (presetInput) presetInput.placeholder = dict.presetPlaceholder;
+
+  setText("lbl-eq-deck-title", dict.eqDeckTitle);
+  setText("lbl-eq-active", dict.eqActive);
+  for (let i = 0; i < 10; i++) {
+    const sl = document.getElementById(`band-gain-${i}`);
+    if (sl) sl.title = dict.eqSliderTooltip;
+  }
+
+  setText("lbl-bass-title", dict.bassTitle);
+  setText("lbl-bass-enable", dict.enable);
+  setText("lbl-bass-gain", dict.bassGainLabel);
+  setText("lbl-bass-freq", dict.bassFreqLabel);
+
+  setText("lbl-loudness-card", dict.loudnessCardTitle);
+  setText("lbl-autogain", dict.autoGain);
+  setText("lbl-loudness-boost", dict.loudnessBoost);
+  setText("lbl-limiter-ceiling", dict.limiterCeiling);
+
+  setText("lbl-stereo-card", dict.stereoCardTitle);
+  setText("lbl-crossfeed", dict.crossfeed);
+  setText("lbl-stereo-width", dict.stereoWidth);
+  setText("lbl-channel-balance", dict.channelBalance);
+
+  setText("tab-player", dict.tabPlayer);
+  setText("tab-live", dict.tabLive);
+  setText("btn-add-tracks", dict.openAudioFiles);
+  setText("btn-prev", dict.prevTrack);
+  setText("btn-next", dict.nextTrack);
+  setText("btn-stop-player", dict.stop);
+
+  setText("lbl-live-input", dict.liveInputLabel);
+  setText("lbl-live-output", dict.liveOutputLabel);
+  setText("btn-refresh-dev", dict.refreshDevices);
+  setText("btn-start-live", dict.startLiveDsp);
+  setText("btn-stop-live", dict.stop);
+
+  const ecoBtn = document.getElementById("btn-eco");
+  if (ecoBtn) {
+    ecoBtn.textContent = ecoMode ? dict.ecoOn : dict.ecoOff;
+    ecoBtn.className = ecoMode ? "btn btn-active-emerald" : "btn";
+  }
+
+  renderDevices();
+  renderPresetStrip();
+  syncControlsFromParams();
+  renderPlaybackUi();
+  renderPlaylist();
+  updateLiveSafetyWarnings();
 }
 
 function buildEqBandsDom(): void {
@@ -295,7 +455,7 @@ function buildEqBandsDom(): void {
     col.innerHTML = `
       <span id="band-gain-val-${idx}" class="band-gain-readout tabular">+0.0 dB</span>
       <div class="vertical-slider-wrap">
-        <input id="band-gain-${idx}" class="eq-gain-slider" type="range" min="-15" max="15" step="0.5" value="0" title="Double-click to reset 0 dB" />
+        <input id="band-gain-${idx}" class="eq-gain-slider" type="range" min="-15" max="15" step="0.5" value="0" />
       </div>
       <span class="band-freq-label">${label}</span>
       <div class="band-q-wrap">
@@ -332,7 +492,8 @@ function renderPresetStrip(): void {
   const strip = document.getElementById("preset-strip");
   const title = document.getElementById("presets-count-title");
   if (!strip) return;
-  if (title) title.textContent = `Presets (${presets.length} Synced)`;
+  const dict = t();
+  if (title) title.textContent = dict.presetsCount(presets.length);
   strip.innerHTML = "";
 
   presets.forEach((p) => {
@@ -346,14 +507,14 @@ function renderPresetStrip(): void {
       const del = document.createElement("span");
       del.className = "preset-del";
       del.textContent = "×";
-      del.title = "Delete custom preset";
+      del.title = dict.deletePresetTooltip;
       del.addEventListener("click", async (ev) => {
         ev.stopPropagation();
         try {
           presets = await deleteCustomPreset(p.id);
           if (activePresetId === p.id) activePresetId = "custom";
           renderPresetStrip();
-          setToast(`Deleted custom preset "${p.name}".`);
+          setToast(t().toastDeletedPreset(p.name));
         } catch (err) {
           setToast(String(err), true);
         }
@@ -381,6 +542,7 @@ function applyPreset(preset: DesktopPreset): void {
 }
 
 function syncControlsFromParams(): void {
+  const dict = t();
   const setVal = (id: string, v: string) => {
     const el = document.getElementById(id) as HTMLInputElement | null;
     if (el) el.value = v;
@@ -396,7 +558,7 @@ function syncControlsFromParams(): void {
 
   const bypassBtn = document.getElementById("btn-bypass");
   if (bypassBtn) {
-    bypassBtn.textContent = params.bypass ? "Bypass: ON" : "Bypass: OFF";
+    bypassBtn.textContent = params.bypass ? dict.bypassOn : dict.bypassOff;
     bypassBtn.className = params.bypass ? "btn btn-active-rose" : "btn";
   }
 
@@ -429,11 +591,11 @@ function syncControlsFromParams(): void {
   setText("val-width", `${Math.round(params.stereoWidth * 100)}%`);
   setVal("rng-balance", String(params.channelBalance));
   if (Math.abs(params.channelBalance) < 0.02) {
-    setText("val-balance", "Center");
+    setText("val-balance", dict.balanceCenter);
   } else if (params.channelBalance < 0) {
-    setText("val-balance", `L ${Math.round(Math.abs(params.channelBalance) * 100)}%`);
+    setText("val-balance", dict.balanceLeft(Math.round(Math.abs(params.channelBalance) * 100)));
   } else {
-    setText("val-balance", `R ${Math.round(params.channelBalance * 100)}%`);
+    setText("val-balance", dict.balanceRight(Math.round(params.channelBalance * 100)));
   }
 
   const curveCanvas = document.getElementById("eq-curve-canvas") as HTMLCanvasElement | null;
@@ -452,6 +614,7 @@ function pushParams(): void {
 }
 
 function renderDevices(): void {
+  const dict = t();
   const fillSelect = (id: string, list: string[], defVal: string | null) => {
     const sel = document.getElementById(id) as HTMLSelectElement | null;
     if (!sel) return;
@@ -460,14 +623,14 @@ function renderDevices(): void {
     if (list.length === 0) {
       const opt = document.createElement("option");
       opt.value = "";
-      opt.textContent = "System Default";
+      opt.textContent = dict.systemDefault;
       sel.appendChild(opt);
       return;
     }
     list.forEach((name) => {
       const opt = document.createElement("option");
       opt.value = name;
-      opt.textContent = name === defVal ? `${name} (Default)` : name;
+      opt.textContent = name === defVal ? `${name}${dict.defaultSuffix}` : name;
       sel.appendChild(opt);
     });
     if (prev && list.includes(prev)) {
@@ -480,20 +643,24 @@ function renderDevices(): void {
   fillSelect("sel-live-input", devices.inputs, devices.defaultInput);
   fillSelect("sel-live-output", devices.outputs, devices.defaultOutput);
   fillSelect("sel-player-output", devices.outputs, devices.defaultOutput);
+  updateLiveSafetyWarnings();
 }
 
 function renderPlaylist(): void {
   const box = document.getElementById("playlist-box");
   if (!box) return;
+  const dict = t();
   if (playlist.length === 0) {
-    box.innerHTML = `<div class="brand-sub" style="padding: 6px;">No tracks loaded. Click "+ Open Audio Files" to add MP3, WAV, FLAC, or OGG files.</div>`;
+    box.innerHTML = `<div class="brand-sub" style="padding: 6px;">${dict.emptyPlaylist}</div>`;
     return;
   }
   box.innerHTML = "";
   playlist.forEach((item, idx) => {
     const row = document.createElement("div");
     row.className = `playlist-item ${idx === currentTrackIndex ? "active" : ""}`;
-    row.innerHTML = `<span>${idx + 1}. ${item.title}</span><span>${idx === currentTrackIndex && playback.isPlaying ? "Playing" : ""}</span>`;
+    row.innerHTML = `<span>${idx + 1}. ${item.title}</span><span>${
+      idx === currentTrackIndex && playback.isPlaying ? dict.playingBadge : ""
+    }</span>`;
     row.addEventListener("click", () => playTrackAt(idx));
     box.appendChild(row);
   });
@@ -508,21 +675,28 @@ async function playTrackAt(idx: number): Promise<void> {
     playback = await playerLoadAndPlay(playlist[idx].path, outputName);
     renderPlaybackUi();
     renderPlaylist();
-    setToast(`Playing: ${playlist[idx].title}`);
+    setToast(t().toastPlaying(playlist[idx].title));
   } catch (err) {
     setToast(String(err), true);
   }
 }
 
 function renderPlaybackUi(): void {
+  const dict = t();
   const pill = document.getElementById("audio-status-pill");
   if (pill) {
     if (playback.mode === "live") {
-      pill.textContent = `LIVE WASAPI • ${playback.sampleRate} Hz • ${playback.inputDevice ?? "Input"} → ${playback.outputDevice ?? "Output"}`;
+      pill.textContent = dict.statusLive(
+        playback.sampleRate,
+        playback.inputDevice ?? "Input",
+        playback.outputDevice ?? "Output"
+      );
     } else if (playback.mode === "player") {
-      pill.textContent = `${playback.isPlaying ? "PLAYING" : "PAUSED"} • ${playback.sampleRate} Hz • ${playback.trackTitle ?? ""}`;
+      pill.textContent = playback.isPlaying
+        ? dict.statusPlaying(playback.sampleRate, playback.trackTitle ?? "")
+        : dict.statusPaused(playback.sampleRate, playback.trackTitle ?? "");
     } else {
-      pill.textContent = `Idle • Host: ${devices.hostName || "Audio"}`;
+      pill.textContent = dict.statusIdle(devices.hostName || "Audio");
     }
   }
 
@@ -538,7 +712,8 @@ function renderPlaybackUi(): void {
 
   const playBtn = document.getElementById("btn-play-pause");
   if (playBtn) {
-    playBtn.textContent = playback.mode === "player" && playback.isPlaying ? "Pause" : "Play";
+    playBtn.textContent =
+      playback.mode === "player" && playback.isPlaying ? dict.pause : dict.play;
   }
 }
 
@@ -557,7 +732,17 @@ function handleSpectrumFrame(frame: SpectrumFrame): void {
   if (auto) auto.textContent = `${frame.autoGainDb.toFixed(1)} dB`;
 }
 
+function setLanguage(lang: Lang): void {
+  if (currentLang === lang) return;
+  currentLang = lang;
+  saveLang(lang);
+  applyTranslations();
+}
+
 function wireEvents(): void {
+  document.getElementById("btn-lang-vi")?.addEventListener("click", () => setLanguage("vi"));
+  document.getElementById("btn-lang-en")?.addEventListener("click", () => setLanguage("en"));
+
   document.getElementById("btn-bypass")?.addEventListener("click", () => {
     params.bypass = !params.bypass;
     syncControlsFromParams();
@@ -567,15 +752,16 @@ function wireEvents(): void {
   document.getElementById("btn-eco")?.addEventListener("click", () => {
     ecoMode = !ecoMode;
     visualizer?.setEcoMode(ecoMode);
+    const dict = t();
     const btn = document.getElementById("btn-eco");
     const ph = document.getElementById("eco-placeholder");
     const status = document.getElementById("viz-status");
     if (btn) {
-      btn.textContent = ecoMode ? "Eco Mode: ON (GPU Off)" : "Eco Mode: OFF";
+      btn.textContent = ecoMode ? dict.ecoOn : dict.ecoOff;
       btn.className = ecoMode ? "btn btn-active-emerald" : "btn";
     }
     ph?.classList.toggle("visible", ecoMode);
-    if (status) status.textContent = ecoMode ? "GPU Suspended" : "60 FPS WebGL";
+    if (status) status.textContent = ecoMode ? dict.vizSuspended : dict.vizWebgl;
   });
 
   document.getElementById("btn-export-apo")?.addEventListener("click", async () => {
@@ -583,10 +769,10 @@ function wireEvents(): void {
       const savePath = await pickApoSavePath();
       const txt = await exportApoConfig(params, savePath);
       if (savePath) {
-        setToast(`Exported Equalizer APO config to: ${savePath}`);
+        setToast(t().toastExportedFile(savePath));
       } else {
         await navigator.clipboard?.writeText(txt).catch(() => {});
-        setToast("Equalizer APO config.txt generated & copied to clipboard.");
+        setToast(t().toastExportedClip);
       }
     } catch (err) {
       setToast(String(err), true);
@@ -602,7 +788,7 @@ function wireEvents(): void {
       if (newest) activePresetId = newest.id;
       if (input) input.value = "";
       renderPresetStrip();
-      setToast(`Saved custom preset "${name}".`);
+      setToast(t().toastSavedPreset(name));
     } catch (err) {
       setToast(String(err), true);
     }
@@ -684,16 +870,28 @@ function wireEvents(): void {
     pushParams();
   });
 
-  // Source tabs
-  const switchTab = (tab: "player" | "live") => {
+  // Source tabs — cleanly stop Live WASAPI if switching away to Music Player to prevent echo/overlap
+  const switchTab = async (tab: "player" | "live") => {
+    if (tab === "player" && playback.mode === "live") {
+      try {
+        playback = await stopAudioMode();
+        renderPlaybackUi();
+        setToast(t().toastStoppedSwitch);
+      } catch (err) {
+        setToast(String(err), true);
+      }
+    }
     sourceTab = tab;
     document.getElementById("tab-player")?.classList.toggle("active", sourceTab === "player");
     document.getElementById("tab-live")?.classList.toggle("active", sourceTab === "live");
     document.getElementById("panel-player")?.classList.toggle("active", sourceTab === "player");
     document.getElementById("panel-live")?.classList.toggle("active", sourceTab === "live");
+    if (sourceTab === "live") {
+      updateLiveSafetyWarnings();
+    }
   };
-  document.getElementById("tab-player")?.addEventListener("click", () => switchTab("player"));
-  document.getElementById("tab-live")?.addEventListener("click", () => switchTab("live"));
+  document.getElementById("tab-player")?.addEventListener("click", () => void switchTab("player"));
+  document.getElementById("tab-live")?.addEventListener("click", () => void switchTab("live"));
 
   // Player controls
   document.getElementById("btn-add-tracks")?.addEventListener("click", async () => {
@@ -768,20 +966,27 @@ function wireEvents(): void {
     }
   });
 
-  // Live WASAPI controls
+  // Live WASAPI controls & real-time safety guard
+  document.getElementById("sel-live-input")?.addEventListener("change", updateLiveSafetyWarnings);
+  document.getElementById("sel-live-output")?.addEventListener("change", updateLiveSafetyWarnings);
+
   document.getElementById("btn-refresh-dev")?.addEventListener("click", async () => {
     devices = await getAudioDevices();
     renderDevices();
-    setToast(`Detected ${devices.inputs.length} inputs, ${devices.outputs.length} outputs.`);
+    setToast(t().toastDevicesRefreshed(devices.inputs.length, devices.outputs.length));
   });
 
   document.getElementById("btn-start-live")?.addEventListener("click", async () => {
-    const inSel = document.getElementById("sel-live-input") as HTMLSelectElement | null;
-    const outSel = document.getElementById("sel-live-output") as HTMLSelectElement | null;
+    const { inputName, outputName } = resolveSelectedLiveDevices();
+    if (isFeedbackLoopDevicePair(inputName, outputName)) {
+      updateLiveSafetyWarnings();
+      setToast(t().toastLoopBlocked, true);
+      return;
+    }
     try {
-      playback = await startLivePassthrough(inSel?.value || null, outSel?.value || null);
+      playback = await startLivePassthrough(inputName || null, outputName || null);
       renderPlaybackUi();
-      setToast("Live WASAPI DSP pass-through active.");
+      setToast(t().toastLiveStarted);
     } catch (err) {
       setToast(String(err), true);
     }
@@ -791,10 +996,14 @@ function wireEvents(): void {
     try {
       playback = await stopAudioMode();
       renderPlaybackUi();
-      setToast("Stopped live audio pass-through.");
+      setToast(t().toastLiveStopped);
     } catch (err) {
       setToast(String(err), true);
     }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    void stopAudioMode().catch(() => {});
   });
 
   window.addEventListener("resize", () => {
@@ -826,11 +1035,7 @@ async function bootstrap(): Promise<void> {
     setToast(String(err), true);
   }
 
-  renderDevices();
-  renderPresetStrip();
-  syncControlsFromParams();
-  renderPlaybackUi();
-  renderPlaylist();
+  applyTranslations();
 
   await subscribeSpectrum(handleSpectrumFrame);
 

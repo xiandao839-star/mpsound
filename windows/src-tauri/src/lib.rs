@@ -36,6 +36,9 @@ enum AudioCmd {
     Status {
         reply: Sender<PlaybackStatus>,
     },
+    Shutdown {
+        reply: Sender<()>,
+    },
 }
 
 struct AppState {
@@ -188,12 +191,21 @@ fn export_apo_config(params: DspParams, file_path: Option<String>) -> Result<Str
     Ok(config_txt)
 }
 
+fn shutdown_audio_cleanly(audio_tx: &Sender<AudioCmd>, app_shutdown: &Arc<std::sync::atomic::AtomicBool>) {
+    app_shutdown.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (tx, rx) = mpsc::channel();
+    if audio_tx.send(AudioCmd::Shutdown { reply: tx }).is_ok() {
+        let _ = rx.recv_timeout(Duration::from_millis(800));
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let preset_store = PresetStore::new();
     let initial_params = preset_store.load_active_params();
     let dsp_state = Arc::new(AtomicDspState::new(initial_params));
     let spectrum = Arc::new(AtomicSpectrum::new());
+    let app_shutdown = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     // Dedicated audio control thread owns non-Send cpal::Stream handles cleanly on all platforms
     let (audio_tx, audio_rx) = mpsc::channel::<AudioCmd>();
@@ -235,10 +247,22 @@ pub fn run() {
                     AudioCmd::Status { reply } => {
                         let _ = reply.send(router.status());
                     }
+                    AudioCmd::Shutdown { reply } => {
+                        router.stop();
+                        let _ = reply.send(());
+                        break;
+                    }
                 }
             }
+            router.stop();
         })
         .expect("Failed to spawn audio controller thread");
+
+    let audio_tx_window = audio_tx.clone();
+    let audio_tx_exit = audio_tx.clone();
+    let shutdown_window = app_shutdown.clone();
+    let shutdown_exit = app_shutdown.clone();
+    let shutdown_emitter = app_shutdown.clone();
 
     let app_state = AppState {
         dsp_state,
@@ -248,17 +272,27 @@ pub fn run() {
 
     let spectrum_for_emitter = spectrum.clone();
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(app_state)
+        .on_window_event(move |_window, event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
+            ) {
+                shutdown_audio_cleanly(&audio_tx_window, &shutdown_window);
+            }
+        })
         .setup(move |app| {
             let handle = app.handle().clone();
             thread::Builder::new()
                 .name("mpsound-fft-emitter".to_string())
-                .spawn(move || loop {
-                    let frame = spectrum_for_emitter.read_frame();
-                    let _ = handle.emit("spectrum-frame", &frame);
-                    thread::sleep(Duration::from_millis(33)); // ~30 Hz live FFT telemetry stream
+                .spawn(move || {
+                    while !shutdown_emitter.load(std::sync::atomic::Ordering::Relaxed) {
+                        let frame = spectrum_for_emitter.read_frame();
+                        let _ = handle.emit("spectrum-frame", &frame);
+                        thread::sleep(Duration::from_millis(33)); // ~30 Hz live FFT telemetry stream
+                    }
                 })
                 .expect("Failed to spawn FFT emitter thread");
             Ok(())
@@ -277,6 +311,15 @@ pub fn run() {
             delete_custom_preset,
             export_apo_config,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running MPSound Pro Tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building MPSound Pro Tauri application");
+
+    app.run(move |_app_handle, event| {
+        if matches!(
+            event,
+            tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+        ) {
+            shutdown_audio_cleanly(&audio_tx_exit, &shutdown_exit);
+        }
+    });
 }

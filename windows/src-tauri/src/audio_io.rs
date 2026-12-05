@@ -139,7 +139,12 @@ impl AudioRouter {
     pub fn stop(&mut self) {
         if let Some(mut s) = self.session.take() {
             s.stop_flag.store(true, Ordering::SeqCst);
-            drop(s._input_stream);
+            s.paused_flag.store(true, Ordering::SeqCst);
+            if let Some(in_stream) = s._input_stream.take() {
+                let _ = in_stream.pause();
+                drop(in_stream);
+            }
+            let _ = s._output_stream.pause();
             drop(s._output_stream);
             if let Some(handle) = s.decoder_thread.take() {
                 let _ = handle.join();
@@ -198,6 +203,7 @@ impl AudioRouter {
         input_name: Option<String>,
         output_name: Option<String>,
     ) -> Result<PlaybackStatus, String> {
+        // Always cleanly tear down any existing player or live stream first to prevent overlap/echo
         self.stop();
         self.last_error = None;
 
@@ -207,6 +213,14 @@ impl AudioRouter {
 
         let in_name_actual = in_device.name().unwrap_or_else(|_| "Input".to_string());
         let out_name_actual = out_device.name().unwrap_or_else(|_| "Output".to_string());
+
+        if is_feedback_loop_pair(&in_name_actual, &out_name_actual) {
+            let msg = format!(
+                "Feedback loop blocked: Input ('{in_name_actual}') and Output ('{out_name_actual}') form an audio loop. Choose a different output device."
+            );
+            self.last_error = Some(msg.clone());
+            return Err(msg);
+        }
 
         let in_supported = in_device
             .default_input_config()
@@ -230,6 +244,7 @@ impl AudioRouter {
 
         let stop_flag = Arc::new(AtomicBool::new(false));
         let paused_flag = Arc::new(AtomicBool::new(false));
+        let stop_in = stop_flag.clone();
         let paused_in = paused_flag.clone();
         let rate_ratio = in_sample_rate as f64 / sample_rate as f64;
         let mut frac_pos = 0.0_f64;
@@ -242,7 +257,7 @@ impl AudioRouter {
             SampleFormat::F32 => in_device.build_input_stream(
                 &in_config,
                 move |data: &[f32], _| {
-                    if paused_in.load(Ordering::Relaxed) {
+                    if stop_in.load(Ordering::Relaxed) || paused_in.load(Ordering::Relaxed) {
                         return;
                     }
                     push_interleaved_to_stereo_rb(data, in_channels, rate_ratio, &mut frac_pos, &mut prod);
@@ -253,7 +268,7 @@ impl AudioRouter {
             SampleFormat::I16 => in_device.build_input_stream(
                 &in_config,
                 move |data: &[i16], _| {
-                    if paused_in.load(Ordering::Relaxed) {
+                    if stop_in.load(Ordering::Relaxed) || paused_in.load(Ordering::Relaxed) {
                         return;
                     }
                     let frames = data.len() / in_channels.max(1);
@@ -275,7 +290,7 @@ impl AudioRouter {
             SampleFormat::U16 => in_device.build_input_stream(
                 &in_config,
                 move |data: &[u16], _| {
-                    if paused_in.load(Ordering::Relaxed) {
+                    if stop_in.load(Ordering::Relaxed) || paused_in.load(Ordering::Relaxed) {
                         return;
                     }
                     let frames = data.len() / in_channels.max(1);
@@ -303,6 +318,7 @@ impl AudioRouter {
             self.dsp_state.clone(),
             self.spectrum.clone(),
         );
+        let stop_out = stop_flag.clone();
         let paused_out = paused_flag.clone();
         let spec_out = self.spectrum.clone();
 
@@ -313,7 +329,7 @@ impl AudioRouter {
             out_channels,
             move |frames: usize, out_stereo: &mut [f32]| {
                 let needed = frames * 2;
-                if paused_out.load(Ordering::Relaxed) {
+                if stop_out.load(Ordering::Relaxed) || paused_out.load(Ordering::Relaxed) {
                     out_stereo[..needed].fill(0.0);
                     spec_out.decay_to_silence();
                     return;
@@ -325,12 +341,14 @@ impl AudioRouter {
             },
         )?;
 
-        input_stream
-            .play()
-            .map_err(|e| format!("Failed to start input stream: {e}"))?;
-        output_stream
-            .play()
-            .map_err(|e| format!("Failed to start output stream: {e}"))?;
+        if let Err(e) = input_stream.play() {
+            let _ = output_stream.pause();
+            return Err(format!("Failed to start input stream: {e}"));
+        }
+        if let Err(e) = output_stream.play() {
+            let _ = input_stream.pause();
+            return Err(format!("Failed to start output stream: {e}"));
+        }
 
         self.session = Some(ActiveAudioSession {
             _input_stream: Some(input_stream),
@@ -789,3 +807,38 @@ where
     }
     .map_err(|e| format!("Failed to build output stream: {e}"))
 }
+
+impl Drop for AudioRouter {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// Detects direct input/output device collisions and virtual-cable self-loops
+/// (e.g., VB-Cable Output routed back into VB-Cable Input).
+pub fn is_feedback_loop_pair(input_name: &str, output_name: &str) -> bool {
+    let a = input_name.trim().to_ascii_lowercase();
+    let b = output_name.trim().to_ascii_lowercase();
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a == b {
+        return true;
+    }
+    // VB-Cable / Virtual Audio Cable self-loop check:
+    // Input "CABLE Output (VB-Audio Virtual Cable)" -> Output "CABLE Input (VB-Audio Virtual Cable)"
+    let strip_dir = |s: &str| {
+        s.replace("output", "")
+            .replace("input", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let is_virtual_cable = (a.contains("cable") || a.contains("vb-audio") || a.contains("voicemeeter"))
+        && (b.contains("cable") || b.contains("vb-audio") || b.contains("voicemeeter"));
+    if is_virtual_cable && strip_dir(&a) == strip_dir(&b) {
+        return true;
+    }
+    false
+}
+
