@@ -47,16 +47,17 @@ jobs:
           npm run build
 
       - name: Build Tauri v2 Windows bundles (Portable EXE + MSI + NSIS Installer)
-        working-directory: windows/src-tauri
+        working-directory: windows
         run: npx --yes @tauri-apps/cli@2 build --bundles msi,nsis
 
       - name: Collect portable EXE and installers
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
-          Copy-Item "windows/target/release/mpsound-pro.exe" "dist-windows/MPSound-Pro-Portable.exe"
-          Get-ChildItem "windows/target/release/bundle/msi/*.msi" -ErrorAction SilentlyContinue | Copy-Item -Destination "dist-windows/"
-          Get-ChildItem "windows/target/release/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | Copy-Item -Destination "dist-windows/"
+          $releaseDir = if (Test-Path "windows/target/release/mpsound-pro.exe") { "windows/target/release" } else { "windows/src-tauri/target/release" }
+          Copy-Item "$releaseDir/mpsound-pro.exe" "dist-windows/MPSound-Pro-Portable.exe"
+          Get-ChildItem "$releaseDir/bundle/msi/*.msi" -ErrorAction SilentlyContinue | Copy-Item -Destination "dist-windows/"
+          Get-ChildItem "$releaseDir/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | Copy-Item -Destination "dist-windows/"
           Get-ChildItem "dist-windows"
 
       - name: Upload MPSound-Windows artifact
