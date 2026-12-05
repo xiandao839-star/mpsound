@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.mpsound.pro.audio.AudioEngineController
 import com.mpsound.pro.ui.MainScreen
+import com.mpsound.pro.ui.i18n.AppI18n
 import com.mpsound.pro.ui.theme.MPSoundProTheme
 
 class MainActivity : ComponentActivity() {
@@ -28,13 +29,14 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
+            val strings = AppI18n.of(AudioEngineController.settings.value.language)
             runCatching {
                 contentResolver.openOutputStream(uri)?.use { out ->
                     AudioEngineController.exportBackup(out)
                 }
-                statusMessage = "Backup saved successfully."
+                statusMessage = strings.backupSaved
             }.onFailure { err ->
-                statusMessage = "Backup failed: ${err.message}"
+                statusMessage = strings.backupFailed(err.message ?: "unknown")
             }
         }
     }
@@ -43,13 +45,14 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            val strings = AppI18n.of(AudioEngineController.settings.value.language)
             runCatching {
                 val count = contentResolver.openInputStream(uri)?.use { input ->
                     AudioEngineController.importBackup(input)
                 } ?: 0
-                statusMessage = "Restored backup ($count custom presets)."
+                statusMessage = strings.restoreSuccess(count)
             }.onFailure { err ->
-                statusMessage = "Restore failed: ${err.message}"
+                statusMessage = strings.restoreFailed(err.message ?: "unknown")
             }
         }
     }

@@ -66,7 +66,8 @@ data class EqualizerSettings(
     val reverbEnabled: Boolean = false,
     val reverbPreset: ReverbPreset = ReverbPreset.NONE,
     val forceGlobalMix: Boolean = false,
-    val frameDurationMs: Float = 10f
+    val frameDurationMs: Float = 10f,
+    val language: String = "vi"
 ) {
     fun hasAnyActiveEffect(): Boolean =
         eqEnabled || bassBoostEnabled || mbcMode != MbcMode.OFF ||

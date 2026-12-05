@@ -85,7 +85,8 @@ class PresetRepository(private val context: Context) {
                 reverbEnabled = o.optBoolean("reverbEnabled", false),
                 reverbPreset = ReverbPreset.fromId(o.optInt("reverbPreset", 0)),
                 forceGlobalMix = o.optBoolean("forceGlobalMix", false),
-                frameDurationMs = o.optDouble("frameDurationMs", 10.0).toFloat().coerceIn(5f, 30f)
+                frameDurationMs = o.optDouble("frameDurationMs", 10.0).toFloat().coerceIn(5f, 30f),
+                language = o.optString("language", "vi").let { if (it == "en") "en" else "vi" }
             )
         }.getOrDefault(EqualizerSettings())
     }
@@ -114,6 +115,7 @@ class PresetRepository(private val context: Context) {
             put("reverbPreset", s.reverbPreset.presetId.toInt())
             put("forceGlobalMix", s.forceGlobalMix)
             put("frameDurationMs", s.frameDurationMs.toDouble())
+            put("language", s.language)
         }
         stateFile.writeText(o.toString(2))
     }

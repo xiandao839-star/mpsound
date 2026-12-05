@@ -60,11 +60,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpsound.pro.audio.AudioEngineController
 import com.mpsound.pro.model.EqPreset
-import com.mpsound.pro.model.EqualizerSettings
 import com.mpsound.pro.model.MbcMode
 import com.mpsound.pro.model.ReverbPreset
 import com.mpsound.pro.ui.components.AmbientWaveBackground
 import com.mpsound.pro.ui.components.EqCurveAndFaders
+import com.mpsound.pro.ui.i18n.AppI18n
 import com.mpsound.pro.ui.theme.StudioColors
 import java.util.Locale
 import kotlin.math.abs
@@ -80,6 +80,8 @@ fun MainScreen(
     val session by AudioEngineController.sessionStatus.collectAsState()
     val presets by AudioEngineController.presets.collectAsState()
     val deviceProfiles by AudioEngineController.deviceProfiles.collectAsState()
+
+    val strings = remember(settings.language) { AppI18n.of(settings.language) }
 
     var showSaveDialog by remember { mutableStateOf(false) }
     var customNameInput by remember { mutableStateOf("") }
@@ -102,13 +104,13 @@ fun MainScreen(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header
+            // Header with VI | EN toggle + SAF Backup/Restore
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Rounded.Equalizer,
@@ -126,34 +128,47 @@ fun MainScreen(
                     }
                     Text(
                         text = if (session.usingDynamicsProcessing) {
-                            "100% Offline • DynamicsProcessing DSP"
+                            strings.engineDynamicsSub
                         } else {
-                            "100% Offline • AudioFX Engine"
+                            strings.engineLegacySub
                         },
                         color = StudioColors.TextSecondary,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    IconButton(onClick = onRequestBackup) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LanguageTogglePill(
+                        currentLang = settings.language,
+                        onSelect = { lang ->
+                            AudioEngineController.updateSettings { it.copy(language = lang) }
+                        }
+                    )
+                    IconButton(onClick = onRequestBackup, modifier = Modifier.size(36.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Upload,
-                            contentDescription = "Backup JSON",
-                            tint = StudioColors.TextPrimary
+                            contentDescription = strings.backupTooltip,
+                            tint = StudioColors.TextPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    IconButton(onClick = onRequestRestore) {
+                    IconButton(onClick = onRequestRestore, modifier = Modifier.size(36.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Download,
-                            contentDescription = "Restore JSON",
-                            tint = StudioColors.TextPrimary
+                            contentDescription = strings.restoreTooltip,
+                            tint = StudioColors.TextPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
 
-            // Status pills: Active Device + Active Session + Error/Toast
+            // Status pills: Active Device + Active Session
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -163,16 +178,25 @@ fun MainScreen(
                     session.activeDeviceKey == "WIRED" -> Icons.Rounded.Headphones
                     else -> Icons.Rounded.Speaker
                 }
+                val deviceDisplay = when (session.activeDeviceKey) {
+                    "SPEAKER" -> strings.deviceSpeaker
+                    "WIRED" -> if (session.activeDeviceLabel.contains("USB", ignoreCase = true)) {
+                        strings.usbAudio
+                    } else {
+                        strings.wiredHeadphones
+                    }
+                    else -> session.activeDeviceLabel
+                }
                 StatusPill(
                     icon = devIcon,
-                    text = session.activeDeviceLabel,
+                    text = deviceDisplay,
                     accent = StudioColors.Cyan,
                     modifier = Modifier.weight(1f)
                 )
                 StatusPill(
                     icon = Icons.Rounded.Equalizer,
                     text = if (settings.forceGlobalMix || session.sessionId == 0) {
-                        "Global Mix"
+                        strings.globalMix
                     } else {
                         session.packageName.substringAfterLast('.')
                     },
@@ -205,7 +229,7 @@ fun MainScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Presets (${presets.size})",
+                        text = strings.presetsCount(presets.size),
                         color = StudioColors.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -222,7 +246,7 @@ fun MainScreen(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                         ) {
                             Text(
-                                text = if (isBoundToCurrent) "Auto-Applied ✓" else "Bind to Device",
+                                text = if (isBoundToCurrent) strings.autoApplied else strings.bindToDevice,
                                 color = if (isBoundToCurrent) StudioColors.Emerald else StudioColors.Cyan,
                                 fontSize = 12.sp
                             )
@@ -236,7 +260,7 @@ fun MainScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
-                                contentDescription = "Save Custom Preset",
+                                contentDescription = strings.saveCustomTooltip,
                                 tint = StudioColors.Cyan
                             )
                         }
@@ -276,7 +300,7 @@ fun MainScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Graphic Equalizer",
+                            text = strings.graphicEqTitle,
                             color = StudioColors.TextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold
@@ -298,7 +322,7 @@ fun MainScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Reset Flat",
+                                contentDescription = strings.resetFlatTooltip,
                                 tint = StudioColors.TextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -328,13 +352,13 @@ fun MainScreen(
             // Multi-Band Compressor (3-Mode Upgrade)
             StudioGlassCard {
                 Text(
-                    text = "Multi-Band Compressor (MBC)",
+                    text = strings.mbcTitle,
                     color = StudioColors.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = settings.mbcMode.description,
+                    text = strings.mbcModeDesc(settings.mbcMode),
                     color = StudioColors.TextSecondary,
                     fontSize = 11.5.sp
                 )
@@ -364,7 +388,7 @@ fun MainScreen(
                                 modifier = Modifier.padding(vertical = 10.dp)
                             ) {
                                 Text(
-                                    text = mode.label,
+                                    text = strings.mbcModeLabel(mode),
                                     color = if (active) StudioColors.Cyan else StudioColors.TextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -384,7 +408,7 @@ fun MainScreen(
                 ) {
                     Column {
                         Text(
-                            text = "Bass Boost (Pre-EQ)",
+                            text = strings.bassBoostTitle,
                             color = StudioColors.TextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
@@ -404,7 +428,7 @@ fun MainScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 LabeledSlider(
-                    label = "Gain",
+                    label = strings.gainLabel,
                     valueText = String.format(Locale.US, "+%.1f dB", settings.bassBoostGainDb),
                     value = settings.bassBoostGainDb,
                     range = 0f..settings.bassBoostMaxGainDb,
@@ -413,7 +437,7 @@ fun MainScreen(
                     }
                 )
                 LabeledSlider(
-                    label = "Cutoff Frequency",
+                    label = strings.cutoffFreqLabel,
                     valueText = "${settings.bassBoostFreqHz} Hz",
                     value = settings.bassBoostFreqHz.toFloat(),
                     range = 10f..150f,
@@ -433,13 +457,13 @@ fun MainScreen(
                 ) {
                     Column {
                         Text(
-                            text = "Loudness & Limiter",
+                            text = strings.loudnessLimiterTitle,
                             color = StudioColors.TextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "True anti-clipping Limiter post-gain",
+                            text = strings.loudnessLimiterSub,
                             color = StudioColors.TextSecondary,
                             fontSize = 11.sp
                         )
@@ -452,7 +476,7 @@ fun MainScreen(
                     )
                 }
                 LabeledSlider(
-                    label = "Loudness Gain",
+                    label = strings.loudnessGainLabel,
                     valueText = String.format(Locale.US, "+%.1f dB", settings.loudnessGainDb),
                     value = settings.loudnessGainDb,
                     range = 0f..settings.loudnessMaxGainDb,
@@ -469,7 +493,7 @@ fun MainScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Channel Balance (L / R)",
+                        text = strings.channelBalanceTitle,
                         color = StudioColors.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -480,7 +504,7 @@ fun MainScreen(
                                 AudioEngineController.updateSettings { it.copy(channelBalance = 0f) }
                             }
                         ) {
-                            Text("Center", color = StudioColors.Cyan, fontSize = 12.sp)
+                            Text(strings.centerAction, color = StudioColors.Cyan, fontSize = 12.sp)
                         }
                         StudioSwitch(
                             checked = settings.balanceEnabled,
@@ -491,12 +515,12 @@ fun MainScreen(
                     }
                 }
                 val balLabel = when {
-                    abs(settings.channelBalance) < 0.02f -> "Center (L 100% / R 100%)"
-                    settings.channelBalance < 0f -> "Left ${(abs(settings.channelBalance) * 100).roundToInt()}%"
-                    else -> "Right ${(settings.channelBalance * 100).roundToInt()}%"
+                    abs(settings.channelBalance) < 0.02f -> strings.balanceCenter
+                    settings.channelBalance < 0f -> strings.balanceLeft((abs(settings.channelBalance) * 100).roundToInt())
+                    else -> strings.balanceRight((settings.channelBalance * 100).roundToInt())
                 }
                 LabeledSlider(
-                    label = "Stereo Pan",
+                    label = strings.stereoPanLabel,
                     valueText = balLabel,
                     value = settings.channelBalance,
                     range = -1f..1f,
@@ -514,7 +538,7 @@ fun MainScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "3D Virtualizer (Binaural)",
+                        text = strings.virtualizerTitle,
                         color = StudioColors.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -527,7 +551,7 @@ fun MainScreen(
                     )
                 }
                 LabeledSlider(
-                    label = "Spatial Strength",
+                    label = strings.spatialStrengthLabel,
                     valueText = "${(settings.virtualizerStrength / 10)}%",
                     value = settings.virtualizerStrength.toFloat(),
                     range = 0f..1000f,
@@ -544,7 +568,7 @@ fun MainScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Room Reverb",
+                        text = strings.reverbTitle,
                         color = StudioColors.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -574,7 +598,7 @@ fun MainScreen(
                                     )
                                 }
                             },
-                            label = { Text(preset.label, fontSize = 11.5.sp) },
+                            label = { Text(strings.reverbLabel(preset), fontSize = 11.5.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = StudioColors.Violet.copy(alpha = 0.25f),
                                 selectedLabelColor = StudioColors.TextPrimary
@@ -587,23 +611,23 @@ fun MainScreen(
             // Routing & Engine Settings Card
             StudioGlassCard {
                 Text(
-                    text = "Engine & Session Routing",
+                    text = strings.routingTitle,
                     color = StudioColors.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 SettingToggleRow(
-                    title = "Force Global Mix (sessionId = 0)",
-                    subtitle = "Apply to YouTube, games & all apps uniformly",
+                    title = strings.forceGlobalTitle,
+                    subtitle = strings.forceGlobalSub,
                     checked = settings.forceGlobalMix,
                     onCheckedChange = { on ->
                         AudioEngineController.updateSettings { it.copy(forceGlobalMix = on) }
                     }
                 )
                 SettingToggleRow(
-                    title = "Legacy AudioFX Fallback Mode",
-                    subtitle = "Use 5-band Equalizer/BassBoost if device rejects DynamicsProcessing",
+                    title = strings.legacyFallbackTitle,
+                    subtitle = strings.legacyFallbackSub,
                     checked = settings.legacyMode,
                     onCheckedChange = { on ->
                         AudioEngineController.updateSettings { it.copy(legacyMode = on) }
@@ -612,7 +636,7 @@ fun MainScreen(
                 if (deviceProfiles.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Saved Device Auto-Apply Rules",
+                        text = strings.savedDeviceRules,
                         color = StudioColors.TextSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -641,7 +665,7 @@ fun MainScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Remove rule",
+                                    contentDescription = "Remove",
                                     tint = StudioColors.Rose,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -659,12 +683,12 @@ fun MainScreen(
         AlertDialog(
             onDismissRequest = { showSaveDialog = false },
             containerColor = StudioColors.Surface,
-            title = { Text("Save Custom Preset", color = StudioColors.TextPrimary) },
+            title = { Text(strings.saveDialogTitle, color = StudioColors.TextPrimary) },
             text = {
                 OutlinedTextField(
                     value = customNameInput,
                     onValueChange = { customNameInput = it },
-                    label = { Text("Preset Name") },
+                    label = { Text(strings.presetNameHint) },
                     singleLine = true
                 )
             },
@@ -675,15 +699,46 @@ fun MainScreen(
                         showSaveDialog = false
                     }
                 ) {
-                    Text("Save", color = StudioColors.Cyan)
+                    Text(strings.saveAction, color = StudioColors.Cyan)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSaveDialog = false }) {
-                    Text("Cancel", color = StudioColors.TextSecondary)
+                    Text(strings.cancelAction, color = StudioColors.TextSecondary)
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun LanguageTogglePill(
+    currentLang: String,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(StudioColors.SurfaceElevated)
+            .padding(2.dp)
+    ) {
+        listOf("vi" to "VI", "en" to "EN").forEach { (code, label) ->
+            val active = currentLang == code
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (active) StudioColors.Cyan.copy(alpha = 0.25f) else Color.Transparent)
+                    .clickable { onSelect(code) }
+                    .padding(horizontal = 7.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = label,
+                    color = if (active) StudioColors.Cyan else StudioColors.TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 
